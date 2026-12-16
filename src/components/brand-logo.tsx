@@ -6,6 +6,8 @@ export function BrandMark({ className }: { className?: string }) {
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 64 64"
+      width="40"
+      height="40"
       fill="none"
       className={cn("h-9 w-9 shrink-0", className)}
       aria-hidden="true"
