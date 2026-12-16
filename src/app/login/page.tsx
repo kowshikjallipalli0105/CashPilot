@@ -7,6 +7,7 @@ import { Loader2, Lock } from "lucide-react";
 import { BrandMark } from "@/components/brand-logo";
 import { AppFooter } from "@/components/app-footer";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useWorkspace } from "@/components/workspace-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -14,6 +15,7 @@ import { Alert } from "@/components/ui/data-display";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { refreshWorkspace } = useWorkspace();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [loading, setLoading] = React.useState(false);
@@ -30,6 +32,7 @@ export default function LoginPage() {
         password,
       });
       if (authErr) throw authErr;
+      await refreshWorkspace();
       router.push("/");
       router.refresh();
     } catch (err) {

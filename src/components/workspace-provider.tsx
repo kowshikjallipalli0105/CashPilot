@@ -186,8 +186,26 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     void fetchWorkspaceData().then(() => {
       if (!active) return;
     });
+
+    if (!getSupabaseConfig().isConfigured) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const supabase = createSupabaseBrowserClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event: string) => {
+      if (!active) return;
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "TOKEN_REFRESHED") {
+        void fetchWorkspaceData();
+      }
+    });
+
     return () => {
       active = false;
+      subscription.unsubscribe();
     };
   }, [fetchWorkspaceData]);
 

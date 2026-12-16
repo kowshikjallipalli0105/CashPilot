@@ -7,6 +7,7 @@ import { Loader2, UserPlus } from "lucide-react";
 import { BrandMark } from "@/components/brand-logo";
 import { AppFooter } from "@/components/app-footer";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useWorkspace } from "@/components/workspace-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -14,6 +15,7 @@ import { Alert } from "@/components/ui/data-display";
 
 export default function SignupPage() {
   const router = useRouter();
+  const { refreshWorkspace } = useWorkspace();
   const [fullName, setFullName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -41,6 +43,7 @@ export default function SignupPage() {
       if (signUpErr) throw signUpErr;
 
       if (data.session) {
+        await refreshWorkspace();
         router.push("/");
         router.refresh();
       } else {

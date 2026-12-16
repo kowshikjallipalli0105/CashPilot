@@ -47,12 +47,24 @@ export function WorkspaceGate({ children }: { children: React.ReactNode }) {
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
         <Card className="max-w-md w-full">
           <CardHeader>
-            <CardTitle>Session Expired</CardTitle>
-            <CardDescription>Please sign in again to access your shop finances.</CardDescription>
+            <CardTitle>Session Check</CardTitle>
+            <CardDescription>
+              Your browser session needs to be refreshed or signed in again.
+            </CardDescription>
           </CardHeader>
-          <CardContent>
-            <Button className="w-full" onClick={() => router.push("/login")}>
-              Go to Sign In
+          <CardContent className="flex flex-col gap-2">
+            <Button className="w-full" onClick={() => void refreshWorkspace()}>
+              Refresh Session
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={async () => {
+                await signOut();
+                router.push("/login");
+              }}
+            >
+              Sign Out &amp; Go to Sign In
             </Button>
           </CardContent>
         </Card>
