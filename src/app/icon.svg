@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="cpOpt3GreenBg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f766e" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#cpOpt3GreenBg)" />
+  <path
+    d="M44 19C40.5 15.5 35.5 14 30 14C19.5 14 13 21.5 13 32C13 42.5 19.5 50 30 50C36 50 41 48 44.5 44"
+    stroke="#ffffff"
+    stroke-width="5.5"
+    stroke-linecap="round"
+  />
+  <path
+    d="M29 32H49M49 32L40 23M49 32L40 41"
+    stroke="#a7f3d0"
+    stroke-width="5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="29" cy="32" r="4.5" fill="#ffffff" />
+</svg>
