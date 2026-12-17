@@ -3,6 +3,7 @@ import {
   calculateAccountReconciliation,
   calculateDailyProfit,
   cascadeHistoricalClosingCorrection,
+  computeLoanPaymentEffect,
   computeProfitLedgerUpdate,
   resolveOpeningBalancesForDate,
 } from "@/lib/finance/engine";
@@ -18,6 +19,8 @@ import type {
   ExpenseCategory,
   ExpenseRecord,
   FinancialAccount,
+  LoanPaymentRecord,
+  LoanRecord,
   LossCategory,
   LossRecord,
   ProfitLedgerEntry,
@@ -78,6 +81,8 @@ interface LocalPreviewDB {
   daily_reports: DailyReport[];
   profit_ledger: ProfitLedgerEntry[];
   audit_logs: AuditLogEntry[];
+  loans: LoanRecord[];
+  loan_payments: LoanPaymentRecord[];
 }
 
 function uid(prefix: string): string {
@@ -140,6 +145,8 @@ function createSamplePreviewDB(freshEmpty = false): LocalPreviewDB {
       daily_reports: [],
       profit_ledger: [],
       audit_logs: [],
+      loans: [],
+      loan_payments: [],
     };
   }
 
@@ -544,6 +551,65 @@ function createSamplePreviewDB(freshEmpty = false): LocalPreviewDB {
     daily_reports,
     profit_ledger,
     audit_logs,
+    loans: [
+      {
+        id: "loan-1",
+        workspace_id: wsId,
+        lender_name: "SBI Gold Loan",
+        loan_type: "gold",
+        principal_amount: 100000,
+        outstanding_principal: 75000,
+        interest_rate: 9.25,
+        interest_period: "yearly",
+        emi_amount: 5500,
+        start_date: dayMinus2,
+        due_date: shiftDateString(today, 30),
+        collateral_notes: "22g Gold Chain",
+        notes: "Working capital float for AEPS counter",
+        status: "active",
+        closed_at: null,
+        created_by: adminId,
+        updated_by: adminId,
+        created_at: `${dayMinus2}T09:10:00Z`,
+        updated_at: `${dayMinus1}T11:00:00Z`,
+      },
+      {
+        id: "loan-2",
+        workspace_id: wsId,
+        lender_name: "Suresh (Hand Loan)",
+        loan_type: "personal",
+        principal_amount: 25000,
+        outstanding_principal: 25000,
+        interest_rate: 0,
+        interest_period: "none",
+        emi_amount: null,
+        start_date: dayMinus1,
+        due_date: shiftDateString(today, 15),
+        collateral_notes: "No collateral",
+        notes: "Short-term cash support",
+        status: "active",
+        closed_at: null,
+        created_by: adminId,
+        updated_by: adminId,
+        created_at: `${dayMinus1}T12:00:00Z`,
+        updated_at: `${dayMinus1}T12:00:00Z`,
+      },
+    ],
+    loan_payments: [
+      {
+        id: "lpay-1",
+        workspace_id: wsId,
+        loan_id: "loan-1",
+        payment_date: dayMinus1,
+        principal_paid: 25000,
+        interest_paid: 1200,
+        total_paid: 26200,
+        paid_from_account_id: accBank1,
+        notes: "Initial part repayment",
+        created_by: adminId,
+        created_at: `${dayMinus1}T11:00:00Z`,
+      },
+    ],
   };
 }
 
@@ -1397,6 +1463,101 @@ function executeLocalRpc(
         },
         error: null,
       };
+    }
+
+    if (fnName === "record_loan_payment") {
+      const wsId = String(args.p_workspace_id);
+      const loanId = String(args.p_loan_id);
+      const paymentDate = String(args.p_payment_date ?? getISTToday());
+      const paidAccountId = (args.p_paid_from_account_id as string | null) ?? null;
+      const notes = String(args.p_notes ?? "");
+
+      const loan = (db.loans ?? []).find((l) => l.id === loanId && l.workspace_id === wsId);
+      if (!loan) throw new Error("Loan record not found");
+
+      const effect = computeLoanPaymentEffect({
+        outstandingPrincipal: loan.outstanding_principal,
+        principalPaid: Number(args.p_principal_paid ?? 0),
+        interestPaid: Number(args.p_interest_paid ?? 0),
+      });
+
+      const paymentId = uid("lpay");
+      db.loan_payments = db.loan_payments ?? [];
+      db.loan_payments.push({
+        id: paymentId,
+        workspace_id: wsId,
+        loan_id: loanId,
+        payment_date: paymentDate,
+        principal_paid: effect.principalPaid,
+        interest_paid: effect.interestPaid,
+        total_paid: effect.totalPaid,
+        paid_from_account_id: paidAccountId,
+        notes,
+        created_by: actor.id,
+        created_at: now,
+      });
+
+      loan.outstanding_principal = effect.newOutstandingPrincipal;
+      loan.status = effect.newStatus;
+      loan.closed_at = effect.newStatus === "closed" ? now : null;
+      loan.updated_by = actor.id;
+      loan.updated_at = now;
+
+      db.audit_logs.push({
+        id: uid("aud"),
+        workspace_id: wsId,
+        entity_type: "loan",
+        entity_id: loanId,
+        action: "loan_payment_recorded",
+        business_date: paymentDate,
+        actor_id: actor.id,
+        actor_name: actor.full_name,
+        reason: notes || `Recorded loan repayment for ${loan.lender_name}`,
+        old_values: null,
+        new_values: {
+          principal_paid: effect.principalPaid,
+          interest_paid: effect.interestPaid,
+          outstanding_principal: effect.newOutstandingPrincipal,
+        },
+        affected_records: null,
+        created_at: now,
+      });
+
+      writePreviewDB(db);
+      return {
+        data: {
+          payment_id: paymentId,
+          outstanding_principal: effect.newOutstandingPrincipal,
+          status: effect.newStatus,
+        },
+        error: null,
+      };
+    }
+
+    if (fnName === "delete_loan_payment") {
+      const wsId = String(args.p_workspace_id);
+      const paymentId = String(args.p_payment_id);
+      const payment = (db.loan_payments ?? []).find(
+        (p) => p.id === paymentId && p.workspace_id === wsId
+      );
+      if (!payment) throw new Error("Loan payment not found");
+      const loan = (db.loans ?? []).find(
+        (l) => l.id === payment.loan_id && l.workspace_id === wsId
+      );
+      if (!loan) throw new Error("Loan record not found");
+
+      const restored = Math.min(
+        roundMoney(loan.principal_amount),
+        addMoney(loan.outstanding_principal, payment.principal_paid)
+      );
+      db.loan_payments = (db.loan_payments ?? []).filter((p) => p.id !== paymentId);
+      loan.outstanding_principal = restored;
+      loan.status = restored > 0 ? "active" : "closed";
+      loan.closed_at = restored > 0 ? null : loan.closed_at;
+      loan.updated_at = now;
+
+      writePreviewDB(db);
+      return { data: { outstanding_principal: restored }, error: null };
     }
 
     return { data: null, error: { message: `Unsupported local RPC: ${fnName}` } };

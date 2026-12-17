@@ -271,3 +271,45 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
+export type LoanType = "bank" | "gold" | "personal" | "business" | "other";
+
+export type LoanInterestPeriod = "yearly" | "monthly" | "none";
+
+export type LoanStatus = "active" | "closed";
+
+export interface LoanRecord {
+  id: string;
+  workspace_id: string;
+  lender_name: string;
+  loan_type: LoanType;
+  principal_amount: string | number;
+  outstanding_principal: string | number;
+  interest_rate: string | number | null;
+  interest_period: LoanInterestPeriod;
+  emi_amount: string | number | null;
+  start_date: string;
+  due_date: string | null;
+  collateral_notes: string;
+  notes: string;
+  status: LoanStatus;
+  closed_at: string | null;
+  created_by: string;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LoanPaymentRecord {
+  id: string;
+  workspace_id: string;
+  loan_id: string;
+  payment_date: string;
+  principal_paid: string | number;
+  interest_paid: string | number;
+  total_paid?: string | number;
+  paid_from_account_id: string | null;
+  notes: string;
+  created_by: string;
+  created_at: string;
+}
+

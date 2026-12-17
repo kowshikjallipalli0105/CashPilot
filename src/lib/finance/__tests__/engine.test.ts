@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   calculateAccountReconciliation,
   calculateDailyProfit,
+  calculateLoanSummary,
   calculateServiceEarnings,
   cascadeHistoricalClosingCorrection,
+  computeLoanPaymentEffect,
   computeProfitLedgerUpdate,
   resolveOpeningBalancesForDate,
   summarizeAccountTransfers,
@@ -434,6 +436,54 @@ describe("Required Financial Scenarios", () => {
     expect(adjustment.netProfitDelta).toBe(-200);
     expect(adjustment.accumulatedProfitAfter).toBe(3300);
     expect(adjustment.shouldInsert).toBe(true);
+  });
+
+  it("Scenario 13: Loans summary & repayment calculation closes loan on full payoff and blocks overpayment", () => {
+    const summary = calculateLoanSummary(
+      [
+        { principal_amount: 100000, outstanding_principal: 65000, status: "active", loan_type: "gold" },
+        { principal_amount: 50000, outstanding_principal: 20000, status: "active", loan_type: "personal" },
+        { principal_amount: 30000, outstanding_principal: 0, status: "closed", loan_type: "bank" },
+      ],
+      [
+        { principal_paid: 35000, interest_paid: 3200 },
+        { principal_paid: 30000, interest_paid: 0 },
+        { principal_paid: 30000, interest_paid: 1800 },
+      ]
+    );
+
+    expect(summary.activeCount).toBe(2);
+    expect(summary.closedCount).toBe(1);
+    expect(summary.totalOriginalPrincipal).toBe(180000);
+    expect(summary.totalOutstandingPrincipal).toBe(85000);
+    expect(summary.totalPrincipalRepaid).toBe(95000);
+    expect(summary.totalInterestPaid).toBe(5000);
+    expect(summary.totalPaidOverall).toBe(100000);
+
+    const partial = computeLoanPaymentEffect({
+      outstandingPrincipal: 65000,
+      principalPaid: 15000,
+      interestPaid: 1200,
+    });
+    expect(partial.newOutstandingPrincipal).toBe(50000);
+    expect(partial.newStatus).toBe("active");
+
+    const finalPayoff = computeLoanPaymentEffect({
+      outstandingPrincipal: 20000,
+      principalPaid: 20000,
+      interestPaid: 500,
+    });
+    expect(finalPayoff.newOutstandingPrincipal).toBe(0);
+    expect(finalPayoff.newStatus).toBe("closed");
+    expect(finalPayoff.totalPaid).toBe(20500);
+
+    expect(() =>
+      computeLoanPaymentEffect({
+        outstandingPrincipal: 20000,
+        principalPaid: 25000,
+        interestPaid: 0,
+      })
+    ).toThrow(/exceeds remaining loan balance/i);
   });
 });
 

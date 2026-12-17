@@ -7,6 +7,7 @@ import {
   BarChart3,
   Coins,
   FileSpreadsheet,
+  HandCoins,
   Home,
   Landmark,
   LogOut,
@@ -44,6 +45,7 @@ const NAV_ITEMS = [
   { href: "/losses", label: "Losses", icon: ShieldAlert },
   { href: "/closing", label: "Night Closing", icon: Sunset },
   { href: "/accounts", label: "Accounts", icon: Landmark },
+  { href: "/loans", label: "Loans", icon: HandCoins },
   { href: "/reports", label: "Reports", icon: BarChart3 },
   { href: "/settings", label: "Team & Audit", icon: Settings },
 ];

@@ -14,6 +14,9 @@ import type {
   DailyServiceSummary,
   DiscrepancyType,
   FinancialAccount,
+  LoanPaymentRecord,
+  LoanRecord,
+  LoanStatus,
   OpeningResolutionResult,
   ProfitLedgerEntry,
   ReportStatus,
@@ -502,6 +505,81 @@ export function validateNightClosingReadiness(params: {
   return {
     isReady: missingItems.length === 0,
     missingItems,
+  };
+}
+
+/**
+ * LOANS & LIABILITIES ENGINE
+ * Loan principal taken or repaid is financing cashflow (never business income or profit).
+ */
+export function calculateLoanSummary(
+  loans: Pick<LoanRecord, "principal_amount" | "outstanding_principal" | "status" | "loan_type">[],
+  payments: Pick<LoanPaymentRecord, "principal_paid" | "interest_paid">[]
+): {
+  activeCount: number;
+  closedCount: number;
+  totalOriginalPrincipal: number;
+  totalOutstandingPrincipal: number;
+  totalPrincipalRepaid: number;
+  totalInterestPaid: number;
+  totalPaidOverall: number;
+} {
+  const activeLoans = loans.filter((l) => l.status === "active");
+  const closedLoans = loans.filter((l) => l.status === "closed");
+
+  const totalOriginalPrincipal = sumMoney(loans.map((l) => l.principal_amount));
+  const totalOutstandingPrincipal = sumMoney(
+    activeLoans.map((l) => l.outstanding_principal)
+  );
+  const totalPrincipalRepaid = sumMoney(payments.map((p) => p.principal_paid));
+  const totalInterestPaid = sumMoney(payments.map((p) => p.interest_paid));
+  const totalPaidOverall = addMoney(totalPrincipalRepaid, totalInterestPaid);
+
+  return {
+    activeCount: activeLoans.length,
+    closedCount: closedLoans.length,
+    totalOriginalPrincipal,
+    totalOutstandingPrincipal,
+    totalPrincipalRepaid,
+    totalInterestPaid,
+    totalPaidOverall,
+  };
+}
+
+export function computeLoanPaymentEffect(params: {
+  outstandingPrincipal: MoneyInput;
+  principalPaid: MoneyInput;
+  interestPaid: MoneyInput;
+}): {
+  principalPaid: number;
+  interestPaid: number;
+  totalPaid: number;
+  newOutstandingPrincipal: number;
+  newStatus: LoanStatus;
+} {
+  const currentOutstanding = roundMoney(params.outstandingPrincipal);
+  const principalPaid = roundMoney(params.principalPaid);
+  const interestPaid = roundMoney(params.interestPaid);
+
+  if (principalPaid < 0 || interestPaid < 0 || addMoney(principalPaid, interestPaid) <= 0) {
+    throw new Error("Payment amount must be greater than 0.");
+  }
+
+  if (principalPaid > currentOutstanding) {
+    throw new Error(
+      `Principal paid (₹${principalPaid.toFixed(2)}) exceeds remaining loan balance (₹${currentOutstanding.toFixed(2)}).`
+    );
+  }
+
+  const newOutstandingPrincipal = subtractMoney(currentOutstanding, principalPaid);
+  const newStatus: LoanStatus = newOutstandingPrincipal === 0 ? "closed" : "active";
+
+  return {
+    principalPaid,
+    interestPaid,
+    totalPaid: addMoney(principalPaid, interestPaid),
+    newOutstandingPrincipal,
+    newStatus,
   };
 }
 

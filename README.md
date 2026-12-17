@@ -37,6 +37,7 @@ A production-ready financial management web application built with **Next.js App
 │   │   ├── losses/page.tsx         # Loss Management & Trends
 │   │   ├── closing/page.tsx        # Night Closing, Transfers & Reconciliation
 │   │   ├── accounts/page.tsx       # Accounts, History & Historical Corrections
+│   │   ├── loans/page.tsx          # Bank, Gold & Personal Loans & Repayments
 │   │   ├── reports/page.tsx        # Daily/Monthly/Yearly Reports, PDF/Excel/Print
 │   │   ├── settings/page.tsx       # Family Team Invites, Settings & Audit Logs
 │   │   ├── login/page.tsx          # Sign In
@@ -64,7 +65,8 @@ A production-ready financial management web application built with **Next.js App
 │   ├── 0001_initial_schema.sql     # Tables, Indexes, Constraints, Profile Trigger
 │   ├── 0002_rls_policies.sql       # Row Level Security & Finalized-Day Locks
 │   ├── 0003_financial_functions.sql# Atomic RPCs (Carry-Forward, Finalize, Cascade)
-│   └── 0004_grants_and_fixes.sql   # Schema/Table/Function Grants & Profile Backfill
+│   ├── 0004_grants_and_fixes.sql   # Schema/Table/Function Grants & Profile Backfill
+│   └── 0005_loans_schema.sql       # Loans, Loan Payments & Atomic Repayment RPCs
 └── .env.example                    # Environment Variable Template
 ```
 
@@ -78,6 +80,7 @@ A production-ready financial management web application built with **Next.js App
    2. `supabase/migrations/0002_rls_policies.sql`
    3. `supabase/migrations/0003_financial_functions.sql`
    4. `supabase/migrations/0004_grants_and_fixes.sql` *(for existing projects)*
+   5. `supabase/migrations/0005_loans_schema.sql` *(for Loans & Liabilities tracking)*
 3. In **Authentication → Providers → Email**, ensure Email Signups are enabled.
    - *(Optional for easier family onboarding)*: Under **Authentication → Providers → Email**, disable "Confirm email" if parents want instant sign-in after creating their password, or configure your **Site URL** and **Redirect URLs** (`https://your-vercel-domain.vercel.app/auth/callback` and `http://localhost:3000/auth/callback`).
 4. In **Database → Replication** (or Supabase Realtime), enable realtime broadcasts for `daily_reports`, `daily_service_summaries`, `transactions_for_expenses`, `loss_records`, and `daily_closings`.

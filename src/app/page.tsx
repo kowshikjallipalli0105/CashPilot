@@ -9,6 +9,7 @@ import {
   Clock,
   Coins,
   FileSpreadsheet,
+  HandCoins,
   Landmark,
   Loader2,
   Receipt,
@@ -33,6 +34,7 @@ import type {
   DailyReport,
   DailyServiceSummary,
   ExpenseRecord,
+  LoanRecord,
   LossRecord,
   OpeningResolutionResult,
   ProfitLedgerEntry,
@@ -67,6 +69,9 @@ function DashboardContent() {
   const [monthLosses, setMonthLosses] = React.useState<LossRecord[]>([]);
   const [recentReports, setRecentReports] = React.useState<DailyReport[]>([]);
   const [accumulatedProfit, setAccumulatedProfit] = React.useState<number>(0);
+  const [activeLoans, setActiveLoans] = React.useState<
+    Pick<LoanRecord, "id" | "lender_name" | "loan_type" | "outstanding_principal">[]
+  >([]);
 
   const loadDashboard = React.useCallback(async () => {
     if (!workspace) return;
@@ -85,6 +90,7 @@ function DashboardContent() {
         monthLossRes,
         recentRptRes,
         ledgerRes,
+        loansRes,
       ] = await Promise.all([
         supabase.rpc("get_or_materialize_opening_balances", {
           p_workspace_id: workspace.id,
@@ -147,6 +153,11 @@ function DashboardContent() {
           .from("profit_ledger")
           .select("net_profit_delta")
           .eq("workspace_id", workspace.id),
+        supabase
+          .from("loans")
+          .select("id, lender_name, loan_type, outstanding_principal")
+          .eq("workspace_id", workspace.id)
+          .eq("status", "active"),
       ]);
 
       if (openRpc.data) {
@@ -164,6 +175,14 @@ function DashboardContent() {
 
       const ledgerEntries = (ledgerRes.data as Pick<ProfitLedgerEntry, "net_profit_delta">[]) ?? [];
       setAccumulatedProfit(sumMoney(ledgerEntries.map((e) => e.net_profit_delta)));
+      setActiveLoans(
+        !loansRes.error && loansRes.data
+          ? (loansRes.data as Pick<
+              LoanRecord,
+              "id" | "lender_name" | "loan_type" | "outstanding_principal"
+            >[])
+          : []
+      );
     } finally {
       setLoading(false);
     }
@@ -202,6 +221,11 @@ function DashboardContent() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "daily_closings", filter: `workspace_id=eq.${workspace.id}` },
+        () => void loadDashboard()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "loans", filter: `workspace_id=eq.${workspace.id}` },
         () => void loadDashboard()
       )
       .subscribe();
@@ -377,6 +401,35 @@ function DashboardContent() {
         <MiniStat title="Today's Total Expenses" value={formatINR(todayCalc.totalExpenses)} tone="loss" />
         <MiniStat title="Today's Total Losses" value={formatINR(todayCalc.totalLosses)} tone="loss" />
       </div>
+
+      {/* Active Loans Summary Strip */}
+      <Card className="border-amber-200/80 dark:border-amber-900/60">
+        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 shrink-0">
+              <HandCoins className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">
+                Active Loans &amp; Borrowings (Bank, Gold &amp; In-Person)
+              </p>
+              <p className="text-lg font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                {formatINR(sumMoney(activeLoans.map((l) => l.outstanding_principal)))}
+                <span className="text-xs font-normal text-muted-foreground ml-2">
+                  across {activeLoans.length} active loan(s)
+                </span>
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/loans"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-semibold hover:bg-muted shrink-0"
+          >
+            Manage Loans &amp; Payments
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </CardContent>
+      </Card>
 
       {/* Daily Workflow Status Strip */}
       <Card>
