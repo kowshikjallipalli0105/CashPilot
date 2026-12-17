@@ -416,7 +416,11 @@ function AccountsContent() {
                                 onClick={() => {
                                   setEditTarget(acc);
                                   setEditName(acc.name);
-                                  setEditType(acc.account_type);
+                                  setEditType(
+                                    (acc.account_type as string) === "upi"
+                                      ? "aeps"
+                                      : acc.account_type
+                                  );
                                 }}
                               >
                                 <Edit3 className="h-4 w-4" />

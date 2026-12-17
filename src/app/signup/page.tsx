@@ -46,14 +46,15 @@ export default function SignupPage() {
         await refreshWorkspace();
         router.push("/");
         router.refresh();
+        return;
       } else {
         setMessage(
           "Account created! Please check your email to confirm your address, then sign in."
         );
+        setLoading(false);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create account.");
-    } finally {
       setLoading(false);
     }
   };

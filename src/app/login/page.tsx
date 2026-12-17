@@ -19,12 +19,14 @@ export default function LoginPage() {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [loading, setLoading] = React.useState(false);
+  const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setLoading(true);
+    setStatusMessage("Verifying credentials...");
     try {
       const supabase = createSupabaseBrowserClient();
       const { error: authErr } = await supabase.auth.signInWithPassword({
@@ -32,12 +34,20 @@ export default function LoginPage() {
         password,
       });
       if (authErr) throw authErr;
+      setStatusMessage("Loading your shop workspace...");
       await refreshWorkspace();
+      setStatusMessage("Opening dashboard...");
       router.push("/");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not sign in.");
-    } finally {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : typeof err === "object" && err !== null && "message" in err
+            ? String((err as { message: unknown }).message)
+            : "Could not sign in.";
+      setError(msg);
+      setStatusMessage(null);
       setLoading(false);
     }
   };
@@ -71,6 +81,7 @@ export default function LoginPage() {
                 placeholder="name@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                disabled={loading}
                 required
                 autoComplete="email"
               />
@@ -83,15 +94,22 @@ export default function LoginPage() {
                 placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                disabled={loading}
                 required
                 autoComplete="current-password"
               />
             </div>
+            {loading && statusMessage && (
+              <div className="flex items-center gap-2.5 rounded-lg border border-teal-200 bg-teal-50/70 dark:border-teal-900 dark:bg-teal-950/30 px-3 py-2.5 text-xs font-medium text-teal-800 dark:text-teal-300">
+                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                <span>{statusMessage}</span>
+              </div>
+            )}
             <Button type="submit" size="lg" className="w-full" disabled={loading}>
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Signing in...
+                  {statusMessage ?? "Signing in..."}
                 </>
               ) : (
                 <>
