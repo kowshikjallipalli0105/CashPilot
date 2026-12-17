@@ -66,7 +66,8 @@ A production-ready financial management web application built with **Next.js App
 │   ├── 0002_rls_policies.sql       # Row Level Security & Finalized-Day Locks
 │   ├── 0003_financial_functions.sql# Atomic RPCs (Carry-Forward, Finalize, Cascade)
 │   ├── 0004_grants_and_fixes.sql   # Schema/Table/Function Grants & Profile Backfill
-│   └── 0005_loans_schema.sql       # Loans, Loan Payments & Atomic Repayment RPCs
+│   ├── 0005_loans_schema.sql       # Loans, Loan Payments & Atomic Repayment RPCs
+│   └── 0006_loans_direction_and_interest.sql # Loans Given Support & Counterparty Phone
 └── .env.example                    # Environment Variable Template
 ```
 
@@ -81,6 +82,7 @@ A production-ready financial management web application built with **Next.js App
    3. `supabase/migrations/0003_financial_functions.sql`
    4. `supabase/migrations/0004_grants_and_fixes.sql` *(for existing projects)*
    5. `supabase/migrations/0005_loans_schema.sql` *(for Loans & Liabilities tracking)*
+   6. `supabase/migrations/0006_loans_direction_and_interest.sql` *(adds Loans Given by Shop Owner)*
 3. In **Authentication → Providers → Email**, ensure Email Signups are enabled.
    - *(Optional for easier family onboarding)*: Under **Authentication → Providers → Email**, disable "Confirm email" if parents want instant sign-in after creating their password, or configure your **Site URL** and **Redirect URLs** (`https://your-vercel-domain.vercel.app/auth/callback` and `http://localhost:3000/auth/callback`).
 4. In **Database → Replication** (or Supabase Realtime), enable realtime broadcasts for `daily_reports`, `daily_service_summaries`, `transactions_for_expenses`, `loss_records`, and `daily_closings`.

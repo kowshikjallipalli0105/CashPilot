@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   Calendar,
   CheckCircle2,
   Edit3,
@@ -10,6 +12,8 @@ import {
   Info,
   Landmark,
   Loader2,
+  Percent,
+  Phone,
   Plus,
   ShieldCheck,
   Trash2,
@@ -20,9 +24,13 @@ import { useWorkspace } from "@/components/workspace-provider";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { recordAuditLog } from "@/lib/supabase/audit";
 import { formatISTDateDisplay, formatISTDateTime, getISTToday } from "@/lib/finance/date";
-import { calculateLoanSummary } from "@/lib/finance/engine";
-import { formatINR, roundMoney } from "@/lib/finance/money";
+import {
+  calculateLoanInterestEstimate,
+  calculateLoanSummary,
+} from "@/lib/finance/engine";
+import { formatINR, roundMoney, sumMoney } from "@/lib/finance/money";
 import type {
+  LoanDirection,
   LoanInterestPeriod,
   LoanPaymentRecord,
   LoanRecord,
@@ -58,16 +66,20 @@ function LoansContent() {
   const [loading, setLoading] = React.useState(true);
   const [loans, setLoans] = React.useState<LoanRecord[]>([]);
   const [payments, setPayments] = React.useState<LoanPaymentRecord[]>([]);
+  const [activeDirection, setActiveDirection] = React.useState<LoanDirection>("taken");
   const [statusFilter, setStatusFilter] = React.useState<"active" | "closed" | "all">("active");
   const [typeFilter, setTypeFilter] = React.useState<LoanType | "all">("all");
   const [error, setError] = React.useState<string | null>(null);
   const [success, setSuccess] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [quickPayingLoanId, setQuickPayingLoanId] = React.useState<string | null>(null);
 
   // Add / Edit Loan Modal
   const [loanModalOpen, setLoanModalOpen] = React.useState(false);
   const [editingLoan, setEditingLoan] = React.useState<LoanRecord | null>(null);
+  const [formDirection, setFormDirection] = React.useState<LoanDirection>("taken");
   const [lenderName, setLenderName] = React.useState("");
+  const [counterpartyPhone, setCounterpartyPhone] = React.useState("");
   const [loanType, setLoanType] = React.useState<LoanType>("bank");
   const [principalAmount, setPrincipalAmount] = React.useState("");
   const [outstandingPrincipal, setOutstandingPrincipal] = React.useState("");
@@ -160,12 +172,14 @@ function LoansContent() {
 
   const openAddModal = () => {
     setEditingLoan(null);
+    setFormDirection(activeDirection);
     setLenderName("");
-    setLoanType("bank");
+    setCounterpartyPhone("");
+    setLoanType(activeDirection === "given" ? "personal" : "bank");
     setPrincipalAmount("");
     setOutstandingPrincipal("");
     setInterestRate("");
-    setInterestPeriod("yearly");
+    setInterestPeriod(activeDirection === "given" ? "monthly" : "yearly");
     setEmiAmount("");
     setStartDate(today);
     setDueDate("");
@@ -176,7 +190,9 @@ function LoansContent() {
 
   const openEditModal = (loan: LoanRecord) => {
     setEditingLoan(loan);
+    setFormDirection(loan.direction ?? "taken");
     setLenderName(loan.lender_name);
+    setCounterpartyPhone(loan.counterparty_phone ?? "");
     setLoanType(loan.loan_type);
     setPrincipalAmount(String(loan.principal_amount));
     setOutstandingPrincipal(String(loan.outstanding_principal));
@@ -214,7 +230,9 @@ function LoansContent() {
       const supabase = createSupabaseBrowserClient();
       const payload = {
         workspace_id: workspace.id,
+        direction: formDirection,
         lender_name: lenderName.trim(),
+        counterparty_phone: counterpartyPhone.trim(),
         loan_type: loanType,
         principal_amount: orig,
         outstanding_principal: out,
@@ -267,13 +285,17 @@ function LoansContent() {
           workspaceId: workspace.id,
           entityType: "loan",
           entityId: inserted.id,
-          action: "loan_added",
+          action: formDirection === "given" ? "loan_given_added" : "loan_added",
           businessDate: startDate,
           actorId: user.id,
           actorName: user.full_name,
           newValues: payload,
         });
-        setSuccess(`Added ${LOAN_TYPE_LABELS[loanType]} from ${lenderName.trim()}.`);
+        setSuccess(
+          formDirection === "given"
+            ? `Recorded loan given to ${lenderName.trim()}.`
+            : `Added ${LOAN_TYPE_LABELS[loanType]} from ${lenderName.trim()}.`
+        );
       }
 
       setLoanModalOpen(false);
@@ -291,12 +313,53 @@ function LoansContent() {
     }
   };
 
+  const handleQuickPayInterest = async (loan: LoanRecord, interestAmount: number) => {
+    if (!workspace || interestAmount <= 0) return;
+    setError(null);
+    setSuccess(null);
+    setQuickPayingLoanId(loan.id);
+    const isGiven = (loan.direction ?? "taken") === "given";
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error: rpcErr } = await supabase.rpc("record_loan_payment", {
+        p_workspace_id: workspace.id,
+        p_loan_id: loan.id,
+        p_payment_date: today,
+        p_principal_paid: 0,
+        p_interest_paid: interestAmount,
+        p_paid_from_account_id: null,
+        p_notes: isGiven
+          ? "Interest marked received (1-click)"
+          : "Interest marked paid (1-click)",
+      });
+      if (rpcErr) throw rpcErr;
+
+      setSuccess(
+        isGiven
+          ? `Marked ${formatINR(interestAmount)} interest received from ${loan.lender_name}.`
+          : `Marked ${formatINR(interestAmount)} interest paid to ${loan.lender_name}.`
+      );
+      await loadLoansData();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : typeof err === "object" && err !== null && "message" in err
+            ? String((err as { message: unknown }).message)
+            : "Failed to mark interest as paid."
+      );
+    } finally {
+      setQuickPayingLoanId(null);
+    }
+  };
+
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!workspace || !payTarget) return;
     setError(null);
     setSuccess(null);
     setSaving(true);
+    const isGiven = (payTarget.direction ?? "taken") === "given";
     try {
       const supabase = createSupabaseBrowserClient();
       const { data, error: rpcErr } = await supabase.rpc("record_loan_payment", {
@@ -312,10 +375,10 @@ function LoansContent() {
 
       setSuccess(
         data?.status === "closed"
-          ? `Loan with ${payTarget.lender_name} is now fully paid and marked Closed!`
-          : `Payment recorded! Remaining balance for ${payTarget.lender_name}: ${formatINR(
-              data?.outstanding_principal ?? 0
-            )}.`
+          ? `Loan with ${payTarget.lender_name} is now fully settled and marked Closed!`
+          : `${isGiven ? "Collection" : "Payment"} recorded! Remaining balance for ${
+              payTarget.lender_name
+            }: ${formatINR(data?.outstanding_principal ?? 0)}.`
       );
       setPayTarget(null);
       setPayPrincipal("");
@@ -367,19 +430,15 @@ function LoansContent() {
       businessDate: today,
       actorId: user.id,
       actorName: user.full_name,
-      oldValues: { lender_name: loan.lender_name, principal_amount: loan.principal_amount },
+      oldValues: {
+        direction: loan.direction ?? "taken",
+        lender_name: loan.lender_name,
+        principal_amount: loan.principal_amount,
+      },
     });
     setSuccess(`Deleted loan record for ${loan.lender_name}.`);
     await loadLoansData();
   };
-
-  const summary = calculateLoanSummary(loans, payments);
-
-  const filteredLoans = loans.filter((loan) => {
-    if (statusFilter !== "all" && loan.status !== statusFilter) return false;
-    if (typeFilter !== "all" && loan.loan_type !== typeFilter) return false;
-    return true;
-  });
 
   const paymentsByLoan = React.useMemo(() => {
     const map: Record<string, LoanPaymentRecord[]> = {};
@@ -390,30 +449,112 @@ function LoansContent() {
     return map;
   }, [payments]);
 
+  const directionLoans = loans.filter(
+    (l) => (l.direction ?? "taken") === activeDirection
+  );
+  const directionLoanIds = new Set(directionLoans.map((l) => l.id));
+  const directionPayments = payments.filter((p) => directionLoanIds.has(p.loan_id));
+
+  const summary = calculateLoanSummary(directionLoans, directionPayments);
+
+  const takenActiveTotal = sumMoney(
+    loans
+      .filter((l) => (l.direction ?? "taken") === "taken" && l.status === "active")
+      .map((l) => l.outstanding_principal)
+  );
+  const givenActiveTotal = sumMoney(
+    loans
+      .filter((l) => l.direction === "given" && l.status === "active")
+      .map((l) => l.outstanding_principal)
+  );
+
+  const filteredLoans = directionLoans.filter((loan) => {
+    if (statusFilter !== "all" && loan.status !== statusFilter) return false;
+    if (typeFilter !== "all" && loan.loan_type !== typeFilter) return false;
+    return true;
+  });
+
+  const isGivenTab = activeDirection === "given";
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <HandCoins className="h-6 w-6 text-teal-700" />
-            <h1 className="text-2xl font-bold">Loans &amp; Liabilities</h1>
+            <h1 className="text-2xl font-bold">Loans &amp; Credit Ledger</h1>
           </div>
           <p className="text-sm text-muted-foreground mt-1">
-            Track bank loans, gold loans, and personal/hand loans in one place with repayment history.
+            Track loans you have taken (Bank, Gold, In-Person) and loans given out by the shop owner.
           </p>
         </div>
 
         <Button size="lg" onClick={openAddModal}>
           <Plus className="h-4 w-4" />
-          Add New Loan
+          {isGivenTab ? "Record Loan Given" : "Add Loan Taken"}
         </Button>
+      </div>
+
+      {/* Primary Direction Switcher: Loans Taken vs Loans Given */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => setActiveDirection("taken")}
+          className={`flex items-center justify-between rounded-xl border p-4 text-left transition-all cursor-pointer ${
+            activeDirection === "taken"
+              ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/30 shadow-xs"
+              : "border-border bg-card hover:bg-muted/50"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+              <ArrowDownLeft className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-bold text-sm sm:text-base">Loans Taken (You Owe)</p>
+              <p className="text-xs text-muted-foreground">Bank, Gold &amp; In-Person loans taken</p>
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-muted-foreground">Remaining</p>
+            <p className="text-base sm:text-lg font-bold tabular-nums text-amber-700 dark:text-amber-400">
+              {formatINR(takenActiveTotal)}
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveDirection("given")}
+          className={`flex items-center justify-between rounded-xl border p-4 text-left transition-all cursor-pointer ${
+            activeDirection === "given"
+              ? "border-teal-600 bg-teal-50/70 dark:bg-teal-950/30 shadow-xs"
+              : "border-border bg-card hover:bg-muted/50"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+              <ArrowUpRight className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-bold text-sm sm:text-base">Loans Given (Lent by Shop)</p>
+              <p className="text-xs text-muted-foreground">Money lent out to people / customers</p>
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-muted-foreground">Receivable</p>
+            <p className="text-base sm:text-lg font-bold tabular-nums text-teal-700 dark:text-teal-400">
+              {formatINR(givenActiveTotal)}
+            </p>
+          </div>
+        </button>
       </div>
 
       <Alert className="flex items-start gap-2.5">
         <Info className="h-5 w-5 text-teal-700 shrink-0 mt-0.5" />
         <div className="text-xs sm:text-sm">
-          <strong>Separate from Daily Service Profit:</strong> Loans you take and repayments you
-          make track money you owe—they do not alter daily AEPS or UPI service profit.
+          <strong>Separate from Daily Service Profit:</strong> Loans taken or given and principal
+          repayments do not distort your daily AEPS or UPI service profit.
         </div>
       </Alert>
 
@@ -421,8 +562,16 @@ function LoansContent() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">Total Remaining Loan Balance</p>
-            <p className="text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-400 mt-1">
+            <p className="text-xs font-medium text-muted-foreground">
+              {isGivenTab ? "Total Receivable Remaining" : "Total Remaining Loan Balance"}
+            </p>
+            <p
+              className={`text-2xl font-bold tabular-nums mt-1 ${
+                isGivenTab
+                  ? "text-teal-700 dark:text-teal-400"
+                  : "text-amber-700 dark:text-amber-400"
+              }`}
+            >
               {formatINR(summary.totalOutstandingPrincipal)}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
@@ -433,7 +582,9 @@ function LoansContent() {
 
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">Original Total Borrowed</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              {isGivenTab ? "Original Total Lent" : "Original Total Borrowed"}
+            </p>
             <p className="text-2xl font-bold tabular-nums mt-1">
               {formatINR(summary.totalOriginalPrincipal)}
             </p>
@@ -445,7 +596,9 @@ function LoansContent() {
 
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">Total Paid So Far</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              {isGivenTab ? "Total Collected So Far" : "Total Paid So Far"}
+            </p>
             <p className="text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400 mt-1">
               {formatINR(summary.totalPaidOverall)}
             </p>
@@ -458,11 +611,19 @@ function LoansContent() {
 
         <Card>
           <CardContent className="p-4">
-            <p className="text-xs font-medium text-muted-foreground">Total Interest Paid</p>
-            <p className="text-2xl font-bold tabular-nums text-red-600 dark:text-red-400 mt-1">
+            <p className="text-xs font-medium text-muted-foreground">
+              {isGivenTab ? "Total Interest Received" : "Total Interest Paid"}
+            </p>
+            <p
+              className={`text-2xl font-bold tabular-nums mt-1 ${
+                isGivenTab
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : "text-red-600 dark:text-red-400"
+              }`}
+            >
               {formatINR(summary.totalInterestPaid)}
             </p>
-            <p className="text-xs text-muted-foreground mt-1">Cumulative interest across loans</p>
+            <p className="text-xs text-muted-foreground mt-1">Cumulative interest recorded</p>
           </CardContent>
         </Card>
       </div>
@@ -512,13 +673,17 @@ function LoansContent() {
         <Card>
           <CardContent className="p-10 text-center space-y-3">
             <HandCoins className="h-10 w-10 text-muted-foreground mx-auto" />
-            <p className="font-semibold">No loans found in this filter</p>
+            <p className="font-semibold">
+              {isGivenTab ? "No loans given recorded yet" : "No loans taken found in this filter"}
+            </p>
             <p className="text-sm text-muted-foreground">
-              Add bank loans, gold loans, or personal hand loans to track remaining balances and EMIs.
+              {isGivenTab
+                ? "Record money lent out by the shop owner to track interest and repayments."
+                : "Add bank loans, gold loans, or personal hand loans to track remaining balances and interest."}
             </p>
             <Button onClick={openAddModal}>
               <Plus className="h-4 w-4" />
-              Add Your First Loan
+              {isGivenTab ? "Record First Loan Given" : "Add Your First Loan"}
             </Button>
           </CardContent>
         </Card>
@@ -529,6 +694,17 @@ function LoansContent() {
             const rem = Number(loan.outstanding_principal);
             const paidPct = orig > 0 ? Math.min(100, Math.round(((orig - rem) / orig) * 100)) : 0;
             const loanPays = paymentsByLoan[loan.id] ?? [];
+            const interestPaidSoFar = sumMoney(loanPays.map((p) => p.interest_paid));
+            const interestEst = calculateLoanInterestEstimate({
+              totalAmount: orig,
+              interestRate: loan.interest_rate,
+              interestPeriod: loan.interest_period,
+              startDate: loan.start_date,
+              asOfDate: today,
+              totalInterestPaid: interestPaidSoFar,
+            });
+            const hasInterest =
+              loan.interest_period !== "none" && Number(loan.interest_rate ?? 0) > 0;
 
             return (
               <Card key={loan.id} className={loan.status === "closed" ? "opacity-80" : ""}>
@@ -551,12 +727,20 @@ function LoansContent() {
                           {loan.status === "active" ? "Active" : "Closed"}
                         </Badge>
                       </div>
-                      <CardDescription className="mt-1">
-                        Started {formatISTDateDisplay(loan.start_date)}
-                        {loan.due_date ? ` · Due ${formatISTDateDisplay(loan.due_date)}` : ""}
-                        {loan.interest_period !== "none" && loan.interest_rate !== null
-                          ? ` · ${loan.interest_rate}% ${loan.interest_period}`
-                          : " · 0% Interest"}
+                      <CardDescription className="mt-1 flex flex-wrap items-center gap-x-2">
+                        <span>Started {formatISTDateDisplay(loan.start_date)}</span>
+                        {loan.due_date && <span>· Due {formatISTDateDisplay(loan.due_date)}</span>}
+                        <span>
+                          ·{" "}
+                          {hasInterest
+                            ? `${loan.interest_rate}% ${loan.interest_period}`
+                            : "0% Interest"}
+                        </span>
+                        {loan.counterparty_phone && (
+                          <span className="inline-flex items-center gap-1 text-foreground">
+                            · <Phone className="h-3 w-3" /> {loan.counterparty_phone}
+                          </span>
+                        )}
                       </CardDescription>
                     </div>
                   </div>
@@ -565,13 +749,21 @@ function LoansContent() {
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-2 gap-3 rounded-xl bg-muted/40 p-3">
                     <div>
-                      <p className="text-xs text-muted-foreground">Remaining Balance</p>
-                      <p className="text-xl font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                      <p className="text-xs text-muted-foreground">
+                        {isGivenTab ? "Remaining Receivable" : "Remaining Balance"}
+                      </p>
+                      <p
+                        className={`text-xl font-bold tabular-nums ${
+                          isGivenTab
+                            ? "text-teal-700 dark:text-teal-400"
+                            : "text-amber-700 dark:text-amber-400"
+                        }`}
+                      >
                         {formatINR(rem)}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-xs text-muted-foreground">Original Loan</p>
+                      <p className="text-xs text-muted-foreground">Original Loan Total</p>
                       <p className="text-base font-semibold tabular-nums">{formatINR(orig)}</p>
                       {loan.emi_amount !== null && Number(loan.emi_amount) > 0 && (
                         <p className="text-[11px] text-muted-foreground">
@@ -581,11 +773,72 @@ function LoansContent() {
                     </div>
                   </div>
 
+                  {/* Calculated Interest on Total Amount + 1-Click Mark Interest Paid */}
+                  {hasInterest && (
+                    <div className="rounded-xl border border-teal-200/80 dark:border-teal-900/60 bg-teal-50/40 dark:bg-teal-950/20 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="space-y-0.5 text-xs">
+                        <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                          <Percent className="h-3.5 w-3.5 text-teal-700" />
+                          <span>
+                            Interest on Total ({formatINR(orig)}):{" "}
+                            <strong className="tabular-nums">
+                              {formatINR(interestEst.monthlyInterest)}/month
+                            </strong>
+                          </span>
+                        </div>
+                        <div className="text-muted-foreground flex flex-wrap items-center gap-x-2">
+                          <span>
+                            Accrued ({interestEst.daysElapsed}d):{" "}
+                            {formatINR(interestEst.totalAccruedInterest)}
+                          </span>
+                          <span>
+                            · {isGivenTab ? "Received" : "Paid"}: {formatINR(interestPaidSoFar)}
+                          </span>
+                          {interestEst.pendingInterestDue > 0 ? (
+                            <span className="font-semibold text-amber-700 dark:text-amber-400">
+                              · Due: {formatINR(interestEst.pendingInterestDue)}
+                            </span>
+                          ) : (
+                            <Badge variant="success" className="text-[10px] py-0 px-1.5">
+                              Interest Up to Date
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+
+                      {loan.status === "active" && interestEst.quickPayInterestAmount > 0 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={interestEst.pendingInterestDue > 0 ? "default" : "outline"}
+                          disabled={quickPayingLoanId === loan.id}
+                          onClick={() =>
+                            void handleQuickPayInterest(loan, interestEst.quickPayInterestAmount)
+                          }
+                          className="shrink-0 h-8 text-xs"
+                        >
+                          {quickPayingLoanId === loan.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          )}
+                          {interestEst.pendingInterestDue > 0
+                            ? isGivenTab
+                              ? `Mark Interest Received (${formatINR(interestEst.pendingInterestDue)})`
+                              : `Mark Interest Paid (${formatINR(interestEst.pendingInterestDue)})`
+                            : isGivenTab
+                              ? `Receive 1 Mo Interest (${formatINR(interestEst.monthlyInterest)})`
+                              : `Pay 1 Mo Interest (${formatINR(interestEst.monthlyInterest)})`}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
                   {/* Progress Bar */}
                   <div className="space-y-1">
                     <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>Repayment Progress</span>
-                      <span className="font-semibold text-foreground">{paidPct}% repaid</span>
+                      <span>{isGivenTab ? "Collection Progress" : "Repayment Progress"}</span>
+                      <span className="font-semibold text-foreground">{paidPct}% settled</span>
                     </div>
                     <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
                       <div
@@ -621,13 +874,17 @@ function LoansContent() {
                             setPayPrincipal(
                               loan.emi_amount ? String(Math.min(Number(loan.emi_amount), rem)) : ""
                             );
-                            setPayInterest("0");
+                            setPayInterest(
+                              interestEst.pendingInterestDue > 0
+                                ? String(interestEst.pendingInterestDue)
+                                : "0"
+                            );
                             setPayAccountId("");
                             setPayNotes("");
                           }}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          Record Payment
+                          {isGivenTab ? "Record Collection" : "Record Payment"}
                         </Button>
                       )}
                       <Button
@@ -664,17 +921,60 @@ function LoansContent() {
       <Modal
         open={loanModalOpen}
         onClose={() => setLoanModalOpen(false)}
-        title={editingLoan ? `Edit Loan — ${editingLoan.lender_name}` : "Add New Loan"}
-        description="Track loans from banks, gold loans, or personal lenders."
+        title={
+          editingLoan
+            ? `Edit Loan — ${editingLoan.lender_name}`
+            : formDirection === "given"
+              ? "Record New Loan Given by Shop"
+              : "Add New Loan Taken"
+        }
+        description={
+          formDirection === "given"
+            ? "Record money lent out by the shop owner to customers, friends, or others."
+            : "Track loans taken from banks, gold loans, or personal lenders."
+        }
         maxWidth="max-w-xl"
       >
         <form onSubmit={handleSaveLoan} className="space-y-4">
+          <div className="grid grid-cols-2 gap-2 rounded-xl border border-border p-1 bg-muted/30">
+            <button
+              type="button"
+              onClick={() => setFormDirection("taken")}
+              className={`rounded-lg py-2 text-xs font-semibold cursor-pointer ${
+                formDirection === "taken"
+                  ? "bg-amber-600 text-white"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Loan Taken (You Owe)
+            </button>
+            <button
+              type="button"
+              onClick={() => setFormDirection("given")}
+              className={`rounded-lg py-2 text-xs font-semibold cursor-pointer ${
+                formDirection === "given"
+                  ? "bg-teal-700 text-white"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Loan Given (Lent by Shop)
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="lenderName">Lender / Bank / Person Name *</Label>
+              <Label htmlFor="lenderName">
+                {formDirection === "given"
+                  ? "Borrower / Person Name *"
+                  : "Lender / Bank / Person Name *"}
+              </Label>
               <Input
                 id="lenderName"
-                placeholder="e.g., SBI Gold Loan, Ramesh Bhai"
+                placeholder={
+                  formDirection === "given"
+                    ? "e.g., Vikram Traders, Kiran"
+                    : "e.g., SBI Gold Loan, Ramesh Bhai"
+                }
                 value={lenderName}
                 onChange={(e) => setLenderName(e.target.value)}
                 required
@@ -698,7 +998,9 @@ function LoansContent() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="origPrin">Total Loan Taken (INR) *</Label>
+              <Label htmlFor="origPrin">
+                {formDirection === "given" ? "Total Loan Given (INR) *" : "Total Loan Taken (INR) *"}
+              </Label>
               <Input
                 id="origPrin"
                 type="number"
@@ -748,7 +1050,7 @@ function LoansContent() {
                 type="number"
                 step="0.01"
                 min="0"
-                placeholder="e.g., 9.5"
+                placeholder="e.g., 9.5 or 2"
                 value={interestRate}
                 onChange={(e) => setInterestRate(e.target.value)}
                 disabled={interestPeriod === "none"}
@@ -768,7 +1070,26 @@ function LoansContent() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {interestPeriod !== "none" && Number(principalAmount || 0) > 0 && Number(interestRate || 0) > 0 && (
+            <div className="rounded-xl bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-900 p-3 text-xs flex items-center justify-between">
+              <span>Calculated Monthly Interest (on Total Amount):</span>
+              <strong className="text-sm tabular-nums text-teal-800 dark:text-teal-300">
+                {formatINR(
+                  calculateLoanInterestEstimate({
+                    totalAmount: principalAmount,
+                    interestRate,
+                    interestPeriod,
+                    startDate,
+                    asOfDate: today,
+                    totalInterestPaid: 0,
+                  }).monthlyInterest
+                )}
+                /month
+              </strong>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="loanStart" className="flex items-center gap-1">
                 <Calendar className="h-3.5 w-3.5" />
@@ -783,12 +1104,22 @@ function LoansContent() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="loanDue">Due / Renewal Date (optional)</Label>
+              <Label htmlFor="loanDue">Due Date (optional)</Label>
               <Input
                 id="loanDue"
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="partyPhone">Phone (optional)</Label>
+              <Input
+                id="partyPhone"
+                type="tel"
+                placeholder="9876543210"
+                value={counterpartyPhone}
+                onChange={(e) => setCounterpartyPhone(e.target.value)}
               />
             </div>
           </div>
@@ -797,7 +1128,7 @@ function LoansContent() {
             <Label htmlFor="collateral">Gold / Collateral / Security Details (optional)</Label>
             <Input
               id="collateral"
-              placeholder="e.g., 22g Gold Necklace, Unsecured hand loan"
+              placeholder="e.g., 22g Gold Necklace, Promissory note"
               value={collateralNotes}
               onChange={(e) => setCollateralNotes(e.target.value)}
             />
@@ -807,7 +1138,7 @@ function LoansContent() {
             <Label htmlFor="loanNotes">Notes (optional)</Label>
             <Textarea
               id="loanNotes"
-              placeholder="Account number, lender phone, repayment agreement..."
+              placeholder="Account number, agreement, or extra remarks..."
               value={loanNotes}
               onChange={(e) => setLoanNotes(e.target.value)}
             />
@@ -818,17 +1149,21 @@ function LoansContent() {
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : editingLoan ? "Save Changes" : "Add Loan"}
+              {saving ? "Saving..." : editingLoan ? "Save Changes" : "Save Loan"}
             </Button>
           </div>
         </form>
       </Modal>
 
-      {/* Record Repayment Modal */}
+      {/* Record Repayment / Collection Modal */}
       <Modal
         open={Boolean(payTarget)}
         onClose={() => setPayTarget(null)}
-        title={`Record Payment — ${payTarget?.lender_name ?? ""}`}
+        title={
+          (payTarget?.direction ?? "taken") === "given"
+            ? `Record Collection — ${payTarget?.lender_name ?? ""}`
+            : `Record Payment — ${payTarget?.lender_name ?? ""}`
+        }
         description={`Remaining principal balance: ${formatINR(
           payTarget?.outstanding_principal ?? 0
         )}`}
@@ -845,7 +1180,11 @@ function LoansContent() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Paid From Account (optional)</Label>
+              <Label>
+                {(payTarget?.direction ?? "taken") === "given"
+                  ? "Received Into Account (optional)"
+                  : "Paid From Account (optional)"}
+              </Label>
               <Select value={payAccountId} onChange={(e) => setPayAccountId(e.target.value)}>
                 <option value="">Not specified</option>
                 {accounts
@@ -861,7 +1200,11 @@ function LoansContent() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Principal Paid (INR)</Label>
+              <Label>
+                {(payTarget?.direction ?? "taken") === "given"
+                  ? "Principal Collected (INR)"
+                  : "Principal Paid (INR)"}
+              </Label>
               <Input
                 type="number"
                 step="0.01"
@@ -873,7 +1216,11 @@ function LoansContent() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Interest Paid (INR)</Label>
+              <Label>
+                {(payTarget?.direction ?? "taken") === "given"
+                  ? "Interest Received (INR)"
+                  : "Interest Paid (INR)"}
+              </Label>
               <Input
                 type="number"
                 step="0.01"
@@ -895,7 +1242,7 @@ function LoansContent() {
           </div>
 
           <div className="rounded-xl bg-muted/40 p-3 flex justify-between text-sm">
-            <span>Total Payment</span>
+            <span>Total Amount</span>
             <strong className="tabular-nums">
               {formatINR(Number(payPrincipal || 0) + Number(payInterest || 0))}
             </strong>
@@ -906,7 +1253,7 @@ function LoansContent() {
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : "Confirm Payment"}
+              {saving ? "Saving..." : "Confirm"}
             </Button>
           </div>
         </form>
@@ -921,7 +1268,7 @@ function LoansContent() {
       >
         {(paymentsByLoan[historyTarget?.id ?? ""] ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground py-4">
-            No repayments recorded for this loan yet.
+            No payments recorded for this loan yet.
           </p>
         ) : (
           <Table>
@@ -960,7 +1307,7 @@ function LoansContent() {
                       variant="ghost"
                       size="sm"
                       onClick={() => void handleUndoPayment(p.id)}
-                      title="Reverse payment"
+                      title="Reverse entry"
                     >
                       <Trash2 className="h-4 w-4 text-red-600" />
                     </Button>
@@ -974,4 +1321,3 @@ function LoansContent() {
     </div>
   );
 }
-

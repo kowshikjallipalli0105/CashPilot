@@ -70,7 +70,7 @@ function DashboardContent() {
   const [recentReports, setRecentReports] = React.useState<DailyReport[]>([]);
   const [accumulatedProfit, setAccumulatedProfit] = React.useState<number>(0);
   const [activeLoans, setActiveLoans] = React.useState<
-    Pick<LoanRecord, "id" | "lender_name" | "loan_type" | "outstanding_principal">[]
+    Pick<LoanRecord, "id" | "direction" | "lender_name" | "loan_type" | "outstanding_principal">[]
   >([]);
 
   const loadDashboard = React.useCallback(async () => {
@@ -155,7 +155,7 @@ function DashboardContent() {
           .eq("workspace_id", workspace.id),
         supabase
           .from("loans")
-          .select("id, lender_name, loan_type, outstanding_principal")
+          .select("id, direction, lender_name, loan_type, outstanding_principal")
           .eq("workspace_id", workspace.id)
           .eq("status", "active"),
       ]);
@@ -179,7 +179,7 @@ function DashboardContent() {
         !loansRes.error && loansRes.data
           ? (loansRes.data as Pick<
               LoanRecord,
-              "id" | "lender_name" | "loan_type" | "outstanding_principal"
+              "id" | "direction" | "lender_name" | "loan_type" | "outstanding_principal"
             >[])
           : []
       );
@@ -411,21 +411,35 @@ function DashboardContent() {
             </div>
             <div>
               <p className="text-xs font-medium text-muted-foreground">
-                Active Loans &amp; Borrowings (Bank, Gold &amp; In-Person)
+                Loans &amp; Credit Overview
               </p>
-              <p className="text-lg font-bold tabular-nums text-amber-700 dark:text-amber-400">
-                {formatINR(sumMoney(activeLoans.map((l) => l.outstanding_principal)))}
-                <span className="text-xs font-normal text-muted-foreground ml-2">
-                  across {activeLoans.length} active loan(s)
-                </span>
-              </p>
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-0.5">
+                <p className="text-base font-bold tabular-nums text-amber-700 dark:text-amber-400">
+                  Taken: {formatINR(
+                    sumMoney(
+                      activeLoans
+                        .filter((l) => (l.direction ?? "taken") === "taken")
+                        .map((l) => l.outstanding_principal)
+                    )
+                  )}
+                </p>
+                <p className="text-base font-bold tabular-nums text-teal-700 dark:text-teal-400">
+                  Given: {formatINR(
+                    sumMoney(
+                      activeLoans
+                        .filter((l) => l.direction === "given")
+                        .map((l) => l.outstanding_principal)
+                    )
+                  )}
+                </p>
+              </div>
             </div>
           </div>
           <Link
             href="/loans"
             className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-semibold hover:bg-muted shrink-0"
           >
-            Manage Loans &amp; Payments
+            Manage Loans &amp; Interest
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </CardContent>

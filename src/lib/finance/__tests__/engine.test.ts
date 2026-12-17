@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calculateAccountReconciliation,
   calculateDailyProfit,
+  calculateLoanInterestEstimate,
   calculateLoanSummary,
   calculateServiceEarnings,
   cascadeHistoricalClosingCorrection,
@@ -484,6 +485,48 @@ describe("Required Financial Scenarios", () => {
         interestPaid: 0,
       })
     ).toThrow(/exceeds remaining loan balance/i);
+  });
+
+  it("Scenario 14: Calculates monthly & accrued interest on total loan amount and tracks 1-click interest payments", () => {
+    // ₹1,00,000 at 12% yearly => ₹1,000/month, ₹12,000/year
+    const yearlyEst = calculateLoanInterestEstimate({
+      totalAmount: 100000,
+      interestRate: 12,
+      interestPeriod: "yearly",
+      startDate: "2026-11-17",
+      asOfDate: "2026-12-17", // 30 days
+      totalInterestPaid: 0,
+    });
+    expect(yearlyEst.monthlyInterest).toBe(1000);
+    expect(yearlyEst.yearlyInterest).toBe(12000);
+    expect(yearlyEst.daysElapsed).toBe(30);
+    expect(yearlyEst.totalAccruedInterest).toBe(1000);
+    expect(yearlyEst.pendingInterestDue).toBe(1000);
+    expect(yearlyEst.quickPayInterestAmount).toBe(1000);
+
+    // After marking ₹1,000 interest paid, pending drops to 0, quickPay offers next 1-month ₹1,000
+    const afterPaid = calculateLoanInterestEstimate({
+      totalAmount: 100000,
+      interestRate: 12,
+      interestPeriod: "yearly",
+      startDate: "2026-11-17",
+      asOfDate: "2026-12-17",
+      totalInterestPaid: 1000,
+    });
+    expect(afterPaid.pendingInterestDue).toBe(0);
+    expect(afterPaid.quickPayInterestAmount).toBe(1000);
+
+    // ₹50,000 at 2% monthly => ₹1,000/month
+    const monthlyEst = calculateLoanInterestEstimate({
+      totalAmount: 50000,
+      interestRate: 2,
+      interestPeriod: "monthly",
+      startDate: "2026-12-02",
+      asOfDate: "2026-12-17", // 15 days => ₹500
+      totalInterestPaid: 0,
+    });
+    expect(monthlyEst.monthlyInterest).toBe(1000);
+    expect(monthlyEst.pendingInterestDue).toBe(500);
   });
 });
 

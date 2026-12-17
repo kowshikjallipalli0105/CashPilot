@@ -1,8 +1,10 @@
+import Decimal from "decimal.js";
 import {
   addMoney,
   roundMoney,
   subtractMoney,
   sumMoney,
+  toDecimal,
   type MoneyInput,
 } from "./money";
 import { shiftDateString } from "./date";
@@ -580,6 +582,80 @@ export function computeLoanPaymentEffect(params: {
     totalPaid: addMoney(principalPaid, interestPaid),
     newOutstandingPrincipal,
     newStatus,
+  };
+}
+
+/**
+ * Calculates monthly and accrued interest based on the total loan amount,
+ * interest rate, interest period (yearly or monthly), elapsed days, and interest already paid.
+ */
+export function calculateLoanInterestEstimate(params: {
+  totalAmount: MoneyInput;
+  interestRate: MoneyInput;
+  interestPeriod: "yearly" | "monthly" | "none";
+  startDate: string;
+  asOfDate: string;
+  totalInterestPaid: MoneyInput;
+}): {
+  monthlyInterest: number;
+  yearlyInterest: number;
+  daysElapsed: number;
+  totalAccruedInterest: number;
+  pendingInterestDue: number;
+  quickPayInterestAmount: number;
+} {
+  const rate = toDecimal(params.interestRate);
+  if (params.interestPeriod === "none" || rate.lte(0)) {
+    return {
+      monthlyInterest: 0,
+      yearlyInterest: 0,
+      daysElapsed: 0,
+      totalAccruedInterest: 0,
+      pendingInterestDue: 0,
+      quickPayInterestAmount: 0,
+    };
+  }
+
+  const total = toDecimal(params.totalAmount);
+  const yearlyInterestDec =
+    params.interestPeriod === "yearly"
+      ? total.times(rate).div(100)
+      : total.times(rate).div(100).times(12);
+
+  const monthlyInterestDec =
+    params.interestPeriod === "monthly"
+      ? total.times(rate).div(100)
+      : yearlyInterestDec.div(12);
+
+  const monthlyInterest = Number(monthlyInterestDec.toFixed(2));
+  const yearlyInterest = Number(yearlyInterestDec.toFixed(2));
+
+  const startMs = Date.parse(`${params.startDate}T00:00:00Z`);
+  const asOfMs = Date.parse(`${params.asOfDate}T00:00:00Z`);
+  const daysElapsed =
+    Number.isFinite(startMs) && Number.isFinite(asOfMs)
+      ? Math.max(0, Math.floor((asOfMs - startMs) / 86_400_000))
+      : 0;
+
+  const totalAccruedInterest = Number(
+    monthlyInterestDec.times(daysElapsed).div(30).toFixed(2)
+  );
+  const alreadyPaid = toDecimal(params.totalInterestPaid);
+  const pendingDec = Decimal.max(
+    0,
+    new Decimal(totalAccruedInterest).minus(alreadyPaid)
+  );
+  const pendingInterestDue = Number(pendingDec.toFixed(2));
+  const quickPayInterestAmount =
+    pendingInterestDue > 0 ? pendingInterestDue : monthlyInterest;
+
+  return {
+    monthlyInterest,
+    yearlyInterest,
+    daysElapsed,
+    totalAccruedInterest,
+    pendingInterestDue,
+    quickPayInterestAmount,
   };
 }
 

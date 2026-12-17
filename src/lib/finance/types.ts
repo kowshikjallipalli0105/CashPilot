@@ -273,6 +273,8 @@ export interface AuditLogEntry {
 
 export type LoanType = "bank" | "gold" | "personal" | "business" | "other";
 
+export type LoanDirection = "taken" | "given";
+
 export type LoanInterestPeriod = "yearly" | "monthly" | "none";
 
 export type LoanStatus = "active" | "closed";
@@ -280,7 +282,9 @@ export type LoanStatus = "active" | "closed";
 export interface LoanRecord {
   id: string;
   workspace_id: string;
+  direction: LoanDirection;
   lender_name: string;
+  counterparty_phone: string;
   loan_type: LoanType;
   principal_amount: string | number;
   outstanding_principal: string | number;
