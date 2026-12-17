@@ -9,6 +9,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { formatISTDateDisplay, getISTToday } from "@/lib/finance/date";
 import { formatINR, sumMoney } from "@/lib/finance/money";
 import type { OpeningResolutionResult } from "@/lib/finance/types";
+import { formatAccountType } from "@/lib/finance/types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -165,8 +166,8 @@ function MorningBalancesContent() {
                 {(result?.openings ?? []).map((item) => (
                   <TableRow key={item.account_id}>
                     <TableCell className="font-semibold">{item.account_name}</TableCell>
-                    <TableCell className="capitalize text-muted-foreground">
-                      {item.account_type}
+                    <TableCell className="text-muted-foreground">
+                      {formatAccountType(item.account_type)}
                     </TableCell>
                     <TableCell>
                       <Badge

@@ -51,8 +51,8 @@ const sampleAccounts: FinancialAccount[] = [
   {
     id: "acc-upi",
     workspace_id: "ws-1",
-    name: "UPI Account",
-    account_type: "upi",
+    name: "AEPS Apps",
+    account_type: "aeps",
     is_default: true,
     is_active: true,
     effective_from_date: "2026-12-01",

@@ -98,7 +98,7 @@ CREATE TABLE public.financial_accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
   name TEXT NOT NULL CHECK (char_length(trim(name)) >= 1),
-  account_type TEXT NOT NULL CHECK (account_type IN ('cash', 'bank', 'upi', 'other')),
+  account_type TEXT NOT NULL CHECK (account_type IN ('bank', 'aeps', 'cash', 'other')),
   is_default BOOLEAN NOT NULL DEFAULT FALSE,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   effective_from_date DATE NOT NULL DEFAULT public.ist_today(),

@@ -18,7 +18,7 @@ const DEFAULT_INITIAL_ACCOUNTS = [
   { name: "Cash in Hand", account_type: "cash", initial_balance: "0" },
   { name: "Bank Account 1", account_type: "bank", initial_balance: "0" },
   { name: "Bank Account 2", account_type: "bank", initial_balance: "0" },
-  { name: "UPI Account", account_type: "upi", initial_balance: "0" },
+  { name: "AEPS Apps", account_type: "aeps", initial_balance: "0" },
   { name: "Other Accounts", account_type: "other", initial_balance: "0" },
 ];
 

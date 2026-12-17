@@ -1,6 +1,22 @@
 export type UserRole = "admin" | "member";
 
-export type AccountType = "cash" | "bank" | "upi" | "other";
+export type AccountType = "bank" | "aeps" | "cash" | "other";
+
+export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
+  bank: "Bank",
+  aeps: "AEPS",
+  cash: "Cash",
+  other: "Other",
+};
+
+export function formatAccountType(type: string | null | undefined): string {
+  if (!type) return "Other";
+  if (type === "aeps" || type === "upi") return "AEPS";
+  if (type in ACCOUNT_TYPE_LABELS) {
+    return ACCOUNT_TYPE_LABELS[type as AccountType];
+  }
+  return type;
+}
 
 export type DiscrepancyType =
   | "none"

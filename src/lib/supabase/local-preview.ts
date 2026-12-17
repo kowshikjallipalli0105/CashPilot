@@ -160,7 +160,7 @@ function createSamplePreviewDB(freshEmpty = false): LocalPreviewDB {
     { id: accCash, workspace_id: wsId, name: "Cash in Hand", account_type: "cash", is_default: true, is_active: true, effective_from_date: dayMinus2, deactivated_at: null, display_order: 1, created_by: adminId, created_at: `${dayMinus2}T09:00:00Z` },
     { id: accBank1, workspace_id: wsId, name: "Bank Account 1", account_type: "bank", is_default: true, is_active: true, effective_from_date: dayMinus2, deactivated_at: null, display_order: 2, created_by: adminId, created_at: `${dayMinus2}T09:00:00Z` },
     { id: accBank2, workspace_id: wsId, name: "Bank Account 2", account_type: "bank", is_default: true, is_active: true, effective_from_date: dayMinus2, deactivated_at: null, display_order: 3, created_by: adminId, created_at: `${dayMinus2}T09:00:00Z` },
-    { id: accUpi, workspace_id: wsId, name: "UPI Account", account_type: "upi", is_default: true, is_active: true, effective_from_date: dayMinus2, deactivated_at: null, display_order: 4, created_by: adminId, created_at: `${dayMinus2}T09:00:00Z` },
+    { id: accUpi, workspace_id: wsId, name: "AEPS Apps", account_type: "aeps", is_default: true, is_active: true, effective_from_date: dayMinus2, deactivated_at: null, display_order: 4, created_by: adminId, created_at: `${dayMinus2}T09:00:00Z` },
     { id: accOther, workspace_id: wsId, name: "Other Accounts", account_type: "other", is_default: true, is_active: true, effective_from_date: dayMinus2, deactivated_at: null, display_order: 5, created_by: adminId, created_at: `${dayMinus2}T09:00:00Z` },
   ];
 
@@ -360,14 +360,14 @@ function createSamplePreviewDB(freshEmpty = false): LocalPreviewDB {
         { account_id: accCash, account_name: "Cash in Hand", account_type: "cash", opening_balance: 35000 },
         { account_id: accBank1, account_name: "Bank Account 1", account_type: "bank", opening_balance: 120000 },
         { account_id: accBank2, account_name: "Bank Account 2", account_type: "bank", opening_balance: 45000 },
-        { account_id: accUpi, account_name: "UPI Account", account_type: "upi", opening_balance: 18500 },
+        { account_id: accUpi, account_name: "AEPS Apps", account_type: "aeps", opening_balance: 18500 },
         { account_id: accOther, account_name: "Other Accounts", account_type: "other", opening_balance: 5000 },
       ],
       closing_balances_json: [
         { account_id: accCash, account_name: "Cash in Hand", account_type: "cash", actual_closing_balance: 38200 },
         { account_id: accBank1, account_name: "Bank Account 1", account_type: "bank", actual_closing_balance: 124500 },
         { account_id: accBank2, account_name: "Bank Account 2", account_type: "bank", actual_closing_balance: 45000 },
-        { account_id: accUpi, account_name: "UPI Account", account_type: "upi", actual_closing_balance: 19750 },
+        { account_id: accUpi, account_name: "AEPS Apps", account_type: "aeps", actual_closing_balance: 19750 },
         { account_id: accOther, account_name: "Other Accounts", account_type: "other", actual_closing_balance: 5300 },
       ],
       reconciliation_json: [
@@ -410,14 +410,14 @@ function createSamplePreviewDB(freshEmpty = false): LocalPreviewDB {
         { account_id: accCash, account_name: "Cash in Hand", account_type: "cash", opening_balance: 38200 },
         { account_id: accBank1, account_name: "Bank Account 1", account_type: "bank", opening_balance: 124500 },
         { account_id: accBank2, account_name: "Bank Account 2", account_type: "bank", opening_balance: 45000 },
-        { account_id: accUpi, account_name: "UPI Account", account_type: "upi", opening_balance: 19750 },
+        { account_id: accUpi, account_name: "AEPS Apps", account_type: "aeps", opening_balance: 19750 },
         { account_id: accOther, account_name: "Other Accounts", account_type: "other", opening_balance: 5300 },
       ],
       closing_balances_json: [
         { account_id: accCash, account_name: "Cash in Hand", account_type: "cash", actual_closing_balance: 41100 },
         { account_id: accBank1, account_name: "Bank Account 1", account_type: "bank", actual_closing_balance: 128900 },
         { account_id: accBank2, account_name: "Bank Account 2", account_type: "bank", actual_closing_balance: 45000 },
-        { account_id: accUpi, account_name: "UPI Account", account_type: "upi", actual_closing_balance: 21400 },
+        { account_id: accUpi, account_name: "AEPS Apps", account_type: "aeps", actual_closing_balance: 21400 },
         { account_id: accOther, account_name: "Other Accounts", account_type: "other", actual_closing_balance: 5450 },
       ],
       reconciliation_json: [

@@ -38,6 +38,7 @@ import type {
   LossRecord,
   OpeningResolutionResult,
 } from "@/lib/finance/types";
+import { formatAccountType } from "@/lib/finance/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
@@ -656,8 +657,8 @@ function NightClosingContent() {
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="font-semibold text-base">{openItem.account_name}</h3>
-                        <Badge variant="outline" className="capitalize">
-                          {openItem.account_type}
+                        <Badge variant="outline">
+                          {formatAccountType(openItem.account_type)}
                         </Badge>
                         {recon.needsReview && (
                           <Badge variant="warning">Discrepancy Review</Badge>

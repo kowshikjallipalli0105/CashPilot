@@ -39,6 +39,7 @@ import type {
   OpeningResolutionResult,
   ProfitLedgerEntry,
 } from "@/lib/finance/types";
+import { formatAccountType } from "@/lib/finance/types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/data-display";
@@ -575,7 +576,7 @@ function DashboardContent() {
                   <TableRow key={acc.account_id}>
                     <TableCell>
                       <div className="font-medium">{acc.account_name}</div>
-                      <div className="text-xs text-muted-foreground capitalize">{acc.account_type}</div>
+                      <div className="text-xs text-muted-foreground">{formatAccountType(acc.account_type)}</div>
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-muted-foreground">
                       {formatINR(acc.opening_balance)}

@@ -23,6 +23,7 @@ import type {
   DailyClosingRecord,
   FinancialAccount,
 } from "@/lib/finance/types";
+import { formatAccountType } from "@/lib/finance/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
@@ -379,8 +380,8 @@ function AccountsContent() {
                   return (
                     <TableRow key={acc.id}>
                       <TableCell className="font-semibold">{acc.name}</TableCell>
-                      <TableCell className="capitalize text-muted-foreground">
-                        {acc.account_type}
+                      <TableCell className="text-muted-foreground">
+                        {formatAccountType(acc.account_type)}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {formatISTDateDisplay(acc.effective_from_date)}
@@ -453,7 +454,7 @@ function AccountsContent() {
             <Label htmlFor="newAccName">Account Name</Label>
             <Input
               id="newAccName"
-              placeholder="e.g., SBI Current Account / Paytm Wallet"
+              placeholder="e.g., SBI Current Account / Spice Money AEPS"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               required
@@ -467,9 +468,9 @@ function AccountsContent() {
                 value={newType}
                 onChange={(e) => setNewType(e.target.value as AccountType)}
               >
-                <option value="cash">Cash</option>
                 <option value="bank">Bank</option>
-                <option value="upi">UPI</option>
+                <option value="aeps">AEPS</option>
+                <option value="cash">Cash</option>
                 <option value="other">Other</option>
               </Select>
             </div>
@@ -538,9 +539,9 @@ function AccountsContent() {
               value={editType}
               onChange={(e) => setEditType(e.target.value as AccountType)}
             >
-              <option value="cash">Cash</option>
               <option value="bank">Bank</option>
-              <option value="upi">UPI</option>
+              <option value="aeps">AEPS</option>
+              <option value="cash">Cash</option>
               <option value="other">Other</option>
             </Select>
           </div>
